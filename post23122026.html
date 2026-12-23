@@ -15,6 +15,7 @@
     .toc a { text-decoration: none; }
     .toc a:hover { text-decoration: underline; }
     .step { font-weight: 600; }
+    p.lead-sm { font-size: 1.05rem; }
   </style>
 </head>
 <body>
@@ -33,8 +34,9 @@
   <div class="p-4 p-md-5 mb-4 rounded text-bg-primary">
     <h1 class="display-4 fst-italic">DistilBERT и другие пайплайны</h1>
     <p class="lead my-3">
-      Что происходит при <code>pipeline('sentiment-analysis')</code> и какие ещё задачи
-      решает <code>transformers</code> — коротко и с примерами.
+      Подробный разбор того, что происходит при <code>pipeline('sentiment-analysis')</code>:
+      от загрузки модели до вероятностей на выходе. А также — какие ещё задачи
+      решает <code>transformers</code>.
     </p>
     <p class="lead mb-0"><a href="./" class="text-white fw-bold">Главная страница...</a></p>
   </div>
@@ -46,6 +48,9 @@
         <li><a href="#what">Что такое DistilBERT</a></li>
         <li><a href="#pipeline">Что делает <code>pipeline()</code></a></li>
         <li><a href="#steps">Пять шагов внутри</a></li>
+        <li><a href="#tokenize">Токенизация: слова → числа</a></li>
+        <li><a href="#forward">Прямой проход: как модель думает</a></li>
+        <li><a href="#logits">Логиты и softmax: числа → вероятности</a></li>
         <li><a href="#example">Полный пример</a></li>
         <li><a href="#others">Другие пайплайны</a></li>
         <li><a href="#v5">Важно про transformers v5</a></li>
@@ -55,21 +60,30 @@
 
   <!-- 1 -->
   <h2 id="what">1. Что такое DistilBERT</h2>
-  <p>
-    Небольшая нейросеть, которая читает текст и отвечает: положительный он или отрицательный.
-    «Младшая сестра» BERT: обучена повторять ответы большой модели, но работает быстрее.
+  <p class="lead-sm">
+    <strong>DistilBERT</strong> — небольшая нейросеть, которая читает текст и отвечает
+    на вопрос: «этот текст скорее положительный или отрицательный?». Это «младшая сестра»
+    большой модели BERT: её специально обучили повторять ответы большой модели, но работать
+    быстрее и занимать меньше места.
   </p>
+  <p>Модель <code>distilbert-base-uncased-finetuned-sst-2-english</code>:</p>
   <ul>
-    <li>понимает <strong>только английский</strong>;</li>
-    <li>знает <strong>два класса</strong>: <code>POSITIVE</code> и <code>NEGATIVE</code>;</li>
-    <li>весит ~250 МБ.</li>
+    <li>понимает <strong>только английский</strong> — русский текст превращается в непонятные токены;</li>
+    <li>знает всего <strong>два класса</strong>: <code>POSITIVE</code> и <code>NEGATIVE</code>;</li>
+    <li>весит около <strong>250 МБ</strong>;</li>
+    <li>обучалась на отзывах и коротких мнениях — там она работает лучше всего.</li>
   </ul>
+  <p>
+    Она <strong>не пишет текст</strong> и не отвечает на вопросы. Её задача — посмотреть
+    на фразу и сказать, насколько она положительная или отрицательная.
+  </p>
 
   <!-- 2 -->
   <h2 id="pipeline">2. Что делает <code>pipeline()</code></h2>
   <p>
-    Это конвейер: вы кладёте текст, а он сам скачивает модель, превращает слова в числа,
-    прогоняет через сеть и возвращает ответ.
+    <code>pipeline('sentiment-analysis')</code> — это как конвейер на заводе.
+    Вы кладёте на него текст, а он сам делает пять шагов и выдаёт готовый ответ.
+    Вам не нужно вызывать каждый шаг вручную.
   </p>
 
   <pre><code class="language-python">from transformers import pipeline
@@ -78,17 +92,33 @@ pipe = pipeline('sentiment-analysis')
 print(pipe('I love learning about artificial intelligence!'))
 # [{'label': 'POSITIVE', 'score': 0.9998}]</code></pre>
 
+  <p>
+    На выходе — список словарей: по одному на каждый переданный текст.
+    В каждом словаре два поля: <code>label</code> (метка класса) и
+    <code>score</code> (вероятность от 0 до 1).
+  </p>
+
   <!-- 3 -->
   <h2 id="steps">3. Пять шагов внутри</h2>
   <ol>
-    <li class="step">Скачивает модель (если её нет в кэше).</li>
+    <li class="step">Скачивает модель (если её ещё нет в кэше).</li>
     <li class="step">Токенизатор превращает слова в числа.</li>
     <li class="step">Нейросеть делает прямой проход.</li>
     <li class="step">Логиты превращаются в вероятности через softmax.</li>
     <li class="step">Выбирается класс с большей вероятностью.</li>
   </ol>
+  <p>
+    Дальше разберём каждый шаг подробно — что именно происходит с текстом.
+  </p>
 
-  <h3>Токенизация</h3>
+  <!-- 4 -->
+  <h2 id="tokenize">4. Токенизация: слова → числа</h2>
+  <p>
+    Нейросеть не понимает буквы — ей нужны числа. Токенизатор разбивает предложение
+    на кусочки (<strong>токены</strong>) и каждому даёт номер из словаря.
+    Если слова нет в словаре, оно делится на части (алгоритм WordPiece).
+  </p>
+
   <pre><code class="language-python">from transformers import AutoTokenizer
 
 tok = AutoTokenizer.from_pretrained(
@@ -97,9 +127,31 @@ tok = AutoTokenizer.from_pretrained(
 print(tok("I love AI!"))
 # {'input_ids': [101, 1045, 2293, 4083, 999, 102],
 #  'attention_mask': [1, 1, 1, 1, 1, 1]}</code></pre>
-  <p><code>101</code> — начало, <code>102</code> — конец. <code>attention_mask</code> показывает, какие токены настоящие.</p>
 
-  <h3>Прямой проход и вероятности</h3>
+  <p>Что здесь что:</p>
+  <ul>
+    <li><code>input_ids</code> — номера токенов. <code>101</code> в начале и <code>102</code> в конце — служебные метки «начало» и «конец»;</li>
+    <li><code>attention_mask</code> — подсказка модели, какие токены настоящие (<code>1</code>), а какие добавлены для выравнивания длины (<code>0</code>).</li>
+  </ul>
+  <p>
+    Слова вроде <em>artificial</em> могут разбиться на несколько кусочков —
+    это нормально, модель умеет собирать смысл из частей. Служебный токен
+    <code>[CLS]</code> (id 101) в начале к концу прохода становится «кратким
+    содержанием» всего предложения.
+  </p>
+
+  <!-- 5 -->
+  <h2 id="forward">5. Прямой проход: как модель думает</h2>
+  <p>
+    Числа попадают в нейросеть. Внутри происходят четыре вещи:
+  </p>
+  <ol>
+    <li><strong>Embedding</strong> — каждое число превращается в вектор из 768 чисел, который описывает смысл токена.</li>
+    <li><strong>Слои внимания</strong> — модель несколько раз «перечитывает» всё предложение и уточняет смысл каждого слова с учётом соседей. Так она понимает, что <em>not good</em> — это плохо, а не хорошо.</li>
+    <li><strong>Сборка итога</strong> — берётся вектор токена <code>[CLS]</code>, который к концу становится «кратким содержанием» всего предложения.</li>
+    <li><strong>Финальный слой</strong> — превращает это содержание в два числа: насколько текст отрицательный и насколько положительный.</li>
+  </ol>
+
   <pre><code class="language-python">import torch
 from transformers import AutoModelForSequenceClassification
 
@@ -111,13 +163,40 @@ inputs = tok("I love AI!", return_tensors="pt")
 with torch.no_grad():
     logits = model(**inputs).logits
 
-print(logits)                          # tensor([[-4.12, 4.57]])
-print(torch.softmax(logits, dim=-1))   # tensor([[0.0002, 0.9998]])
-print(model.config.id2label)           # {0: 'NEGATIVE', 1: 'POSITIVE'}</code></pre>
-  <p>Логиты — «сырые» оценки. Softmax переводит их в проценты, сумма которых 100%.</p>
+print(logits)
+# tensor([[-4.1234,  4.5678]])</code></pre>
 
-  <!-- 4 -->
-  <h2 id="example">4. Полный пример</h2>
+  <p>
+    <code>torch.no_grad()</code> говорит: «не учи модель, просто дай ответ».
+    Так быстрее и экономнее по памяти. <code>return_tensors="pt"</code> просит
+    вернуть тензоры PyTorch, а не обычные списки.
+  </p>
+
+  <!-- 6 -->
+  <h2 id="logits">6. Логиты и softmax: числа → вероятности</h2>
+  <p>
+    Два числа на выходе (<code>-4.12</code> и <code>4.57</code>) называются
+    <strong>логитами</strong>. Это просто оценки, они могут быть любыми и не
+    складываются в 100%. Чтобы получить вероятности, применяют функцию
+    <strong>softmax</strong> — она переводит любые числа в проценты,
+    сумма которых равна 100%.
+  </p>
+
+  <pre><code class="language-python">print(torch.softmax(logits, dim=-1))
+# tensor([[0.0002, 0.9998]])
+
+print(model.config.id2label)
+# {0: 'NEGATIVE', 1: 'POSITIVE'}</code></pre>
+
+  <p>
+    Здесь <code>0.0002</code> — вероятность <code>NEGATIVE</code>,
+    <code>0.9998</code> — вероятность <code>POSITIVE</code>.
+    Модель почти уверена, что фраза положительная. <code>id2label</code>
+    показывает, какой индекс какому классу соответствует.
+  </p>
+
+  <!-- 7 -->
+  <h2 id="example">7. Полный пример</h2>
   <pre><code class="language-python">from transformers import pipeline
 
 pipe = pipeline('sentiment-analysis')
@@ -133,22 +212,39 @@ for t in [
   <pre><code class="language-plaintext">POSITIVE 0.9998  I love learning about artificial intelligence!
 NEGATIVE 0.9996  This is terrible, I hate it.
 NEGATIVE 0.5123  The movie was okay, nothing special.</code></pre>
-  <p>Третья фраза нейтральная, но класса «нейтрально» нет — модель обязана выбрать плюс или минус.</p>
+  <p>
+    На третьей фразе видно ограничение: она нейтральная, но класса «нейтрально»
+    у модели нет — она обязана выбрать плюс или минус. Поэтому вероятность
+    почти 50/50.
+  </p>
 
-  <!-- 5 -->
-  <h2 id="others">5. Другие пайплайны</h2>
+  <!-- 8 -->
+  <h2 id="others">8. Другие пайплайны</h2>
 
   <h3>NER — поиск сущностей</h3>
+  <p>
+    Модель размечает каждое слово: человек это, организация, город или что-то ещё.
+    Метки <code>B-ORG</code> (начало организации), <code>I-ORG</code> (продолжение),
+    <code>B-LOC</code> (начало локации) и т. д.
+  </p>
   <pre><code class="language-python">ner = pipeline("token-classification", model="dslim/bert-base-NER")
 print(ner("Hugging Face is based in New York City"))
 # [{'word': 'Hugging', 'entity': 'B-ORG', 'score': 0.99}, ...]</code></pre>
 
   <h3>Fill-mask — предсказание слова</h3>
+  <p>
+    В тексте оставляют пропуск <code>[MASK]</code>, и модель предлагает, какое слово
+    там могло бы стоять. Возвращает список вариантов с вероятностями.
+  </p>
   <pre><code class="language-python">unmasker = pipeline("fill-mask", model="bert-base-uncased")
 print(unmasker("Paris is the [MASK] of France"))
 # [{'token_str': 'capital', 'score': 0.72}, {'token_str': 'city', ...}, ...]</code></pre>
 
   <h3>Zero-shot — классификация без обучения</h3>
+  <p>
+    Вы сами задаёте метки прямо в вызове — модель не обучалась на них заранее.
+    Удобно, когда категории меняются под задачу.
+  </p>
   <pre><code class="language-python">clf = pipeline("zero-shot-classification")
 print(clf("I love learning about AI",
           candidate_labels=["positive", "negative", "neutral"]))
@@ -156,12 +252,16 @@ print(clf("I love learning about AI",
 #  'scores': [0.97, 0.02, 0.01]}</code></pre>
 
   <h3>Text-generation — продолжение текста</h3>
+  <p>
+    Модель продолжает текст с заданного промпта. <code>max_new_tokens</code>
+    ограничивает, сколько новых токенов она может добавить.
+  </p>
   <pre><code class="language-python">gen = pipeline("text-generation", model="gpt2")
 print(gen("I can't believe you did such a ", max_new_tokens=30))
 # [{'generated_text': "I can't believe you did such a thing..."}]</code></pre>
 
-  <!-- 6 -->
-  <h2 id="v5">6. Важно про transformers v5</h2>
+  <!-- 9 -->
+  <h2 id="v5">9. Важно про transformers v5</h2>
   <p>В версии 5.x часть старых пайплайнов удалена:</p>
   <ul>
     <li><code>question-answering</code> — удалён;</li>
