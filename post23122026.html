@@ -2,25 +2,16 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <title>DistilBERT — анализ тональности текста</title>
+  <title>DistilBERT — анализ тональности и другие пайплайны</title>
 
-  <!-- Bootstrap CSS -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-
-  <!-- Highlight.js — тема github-dark -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/styles/github-dark.min.css">
 
   <style>
-    pre code.hljs {
-      border-radius: .5rem;
-      padding: 1rem 1.25rem;
-      font-size: .875rem;
-      line-height: 1.55;
-    }
+    pre code.hljs { border-radius: .5rem; padding: 1rem 1.25rem; font-size: .875rem; line-height: 1.55; }
     pre { margin: 0 0 1.5rem; }
     h2 { margin-top: 2.5rem; }
     h3 { margin-top: 1.75rem; margin-bottom: .75rem; }
-    p.lead-sm { font-size: 1.05rem; }
     .toc a { text-decoration: none; }
     .toc a:hover { text-decoration: underline; }
     .step { font-weight: 600; }
@@ -28,321 +19,167 @@
 </head>
 <body>
 
-<!-- ── Навигация ──────────────────────────────────────────────────────── -->
 <nav class="navbar bg-body-tertiary mb-4">
   <div class="container d-flex justify-content-end align-items-center w-100">
-    <img src="https://avatars.mds.yandex.net/i?id=e2dbf0eea03d887a95a6b2a5b1cfe7a35112f997-5243585-images-thumbs&amp;n=13" alt="Аватар пользователя" style="
-      width: 60px;
-      height: 60px;
-      border-radius: 50%;
-      object-fit: cover;
-      display: block;
-      border: 3px solid #fff;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    <img src="https://avatars.mds.yandex.net/i?id=e2dbf0eea03d887a95a6b2a5b1cfe7a35112f997-5243585-images-thumbs&amp;n=13" alt="Аватар" style="
+      width: 60px; height: 60px; border-radius: 50%; object-fit: cover;
+      display: block; border: 3px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.1);
     ">
   </div>
 </nav>
 
 <div class="container">
 
-  <!-- ── Hero ──────────────────────────────────────────────────────────── -->
   <div class="p-4 p-md-5 mb-4 rounded text-bg-primary">
-    <h1 class="display-4 fst-italic">DistilBERT для анализа тональности</h1>
+    <h1 class="display-4 fst-italic">DistilBERT и другие пайплайны</h1>
     <p class="lead my-3">
-      Простыми словами о том, что происходит, когда вы пишете
-      <code>pipeline('sentiment-analysis')</code> в Google Colab:
-      откуда берётся модель, как текст превращается в числа и почему
-      на выходе получается «POSITIVE» или «NEGATIVE» с вероятностью.
+      Что происходит при <code>pipeline('sentiment-analysis')</code> и какие ещё задачи
+      решает <code>transformers</code> — коротко и с примерами.
     </p>
     <p class="lead mb-0"><a href="./" class="text-white fw-bold">Главная страница...</a></p>
   </div>
 
-  <!-- ── Содержание ────────────────────────────────────────────────────── -->
   <div class="card mb-5 toc">
     <div class="card-body">
       <h5 class="card-title">Содержание</h5>
       <ol class="mb-0">
         <li><a href="#what">Что такое DistilBERT</a></li>
         <li><a href="#pipeline">Что делает <code>pipeline()</code></a></li>
-        <li><a href="#download">Шаг 1 — загрузка модели</a></li>
-        <li><a href="#tokenize">Шаг 2 — текст превращается в числа</a></li>
-        <li><a href="#forward">Шаг 3 — модель думает</a></li>
-        <li><a href="#logits">Шаг 4 — два числа и вероятности</a></li>
-        <li><a href="#result">Шаг 5 — готовый ответ</a></li>
-        <li><a href="#gpu">Где всё считается</a></li>
-        <li><a href="#example">Полный пример в Colab</a></li>
-        <li><a href="#limits">Что модель не умеет</a></li>
-        <li><a href="#faq">Частые вопросы</a></li>
+        <li><a href="#steps">Пять шагов внутри</a></li>
+        <li><a href="#example">Полный пример</a></li>
+        <li><a href="#others">Другие пайплайны</a></li>
+        <li><a href="#v5">Важно про transformers v5</a></li>
       </ol>
     </div>
   </div>
 
-  <!-- ── 1. Что такое DistilBERT ───────────────────────────────────────── -->
+  <!-- 1 -->
   <h2 id="what">1. Что такое DistilBERT</h2>
-  <p class="lead-sm">
-    <strong>DistilBERT</strong> — это небольшая нейросеть, которая умеет читать текст
-    и отвечать на вопрос «как он окрашен — положительно или отрицательно?».
-    Это «младшая сестра» большой модели BERT: её специально обучили повторять
-    ответы большой модели, но работать быстрее и занимать меньше места.
+  <p>
+    Небольшая нейросеть, которая читает текст и отвечает: положительный он или отрицательный.
+    «Младшая сестра» BERT: обучена повторять ответы большой модели, но работает быстрее.
   </p>
-  <p>Модель <code>distilbert-base-uncased-finetuned-sst-2-english</code>:</p>
   <ul>
     <li>понимает <strong>только английский</strong>;</li>
-    <li>знает всего <strong>два класса</strong>: <code>POSITIVE</code> и <code>NEGATIVE</code>;</li>
-    <li>весит около <strong>250 МБ</strong>;</li>
-    <li>обучалась на отзывах и коротких мнениях — там она работает лучше всего.</li>
+    <li>знает <strong>два класса</strong>: <code>POSITIVE</code> и <code>NEGATIVE</code>;</li>
+    <li>весит ~250 МБ.</li>
   </ul>
-  <p>
-    Она <strong>не пишет текст</strong> и не отвечает на вопросы. Её задача —
-    посмотреть на фразу и сказать, насколько она положительная или отрицательная.
-  </p>
 
-  <!-- ── 2. Что делает pipeline ────────────────────────────────────────── -->
+  <!-- 2 -->
   <h2 id="pipeline">2. Что делает <code>pipeline()</code></h2>
   <p>
-    <code>pipeline('sentiment-analysis')</code> — это как конвейер на заводе.
-    Вы кладёте на него текст, а он сам делает пять шагов и выдаёт готовый ответ.
-    Вам не нужно вызывать каждый шаг вручную.
+    Это конвейер: вы кладёте текст, а он сам скачивает модель, превращает слова в числа,
+    прогоняет через сеть и возвращает ответ.
   </p>
+
+  <pre><code class="language-python">from transformers import pipeline
+
+pipe = pipeline('sentiment-analysis')
+print(pipe('I love learning about artificial intelligence!'))
+# [{'label': 'POSITIVE', 'score': 0.9998}]</code></pre>
+
+  <!-- 3 -->
+  <h2 id="steps">3. Пять шагов внутри</h2>
   <ol>
-    <li class="step">Скачивает модель (если её ещё нет).</li>
-    <li class="step">Готовит «переводчика» — токенизатор, который превращает слова в числа.</li>
-    <li class="step">Загружает саму нейросеть.</li>
-    <li class="step">Прогоняет текст через сеть.</li>
-    <li class="step">Превращает ответ сети в понятный словарь с меткой и вероятностью.</li>
+    <li class="step">Скачивает модель (если её нет в кэше).</li>
+    <li class="step">Токенизатор превращает слова в числа.</li>
+    <li class="step">Нейросеть делает прямой проход.</li>
+    <li class="step">Логиты превращаются в вероятности через softmax.</li>
+    <li class="step">Выбирается класс с большей вероятностью.</li>
   </ol>
-  <p>
-    По умолчанию для этой задачи выбирается именно DistilBERT, поэтому
-    указывать модель вручную не нужно.
-  </p>
 
-  <!-- ── 3. Загрузка ───────────────────────────────────────────────────── -->
-  <h2 id="download">3. Шаг 1 — загрузка модели</h2>
-  <p>
-    При первом запуске библиотека идёт на сайт Hugging Face и скачивает
-    несколько файлов. Они сохраняются в кэш
-    (<code>~/.cache/huggingface/hub/</code>), поэтому второй раз всё
-    происходит мгновенно.
-  </p>
-
-  <pre><code class="language-plaintext">config.json             — настройки модели
-tokenizer.json          — словарь и правила разбиения текста
-tokenizer_config.json   — настройки токенизатора
-vocab.txt               — список всех известных слов
-model.safetensors       — веса модели (~250 МБ)
-</code></pre>
-
-  <p>
-    Именно на этом шаге в Colab появляется полоска загрузки. Если файлы уже
-    в кэше, шаг пропускается.
-  </p>
-
-  <!-- ── 4. Токенизация ────────────────────────────────────────────────── -->
-  <h2 id="tokenize">4. Шаг 2 — текст превращается в числа</h2>
-  <p>
-    Нейросеть не понимает буквы — ей нужны числа. Токенизатор разбивает
-    предложение на кусочки (токены) и каждому даёт номер из словаря.
-    Если слова нет в словаре, оно делится на части.
-  </p>
-
+  <h3>Токенизация</h3>
   <pre><code class="language-python">from transformers import AutoTokenizer
 
 tok = AutoTokenizer.from_pretrained(
     "distilbert-base-uncased-finetuned-sst-2-english"
 )
+print(tok("I love AI!"))
+# {'input_ids': [101, 1045, 2293, 4083, 999, 102],
+#  'attention_mask': [1, 1, 1, 1, 1, 1]}</code></pre>
+  <p><code>101</code> — начало, <code>102</code> — конец. <code>attention_mask</code> показывает, какие токены настоящие.</p>
 
-enc = tok("I love learning about artificial intelligence!")
-print(enc)
-# {'input_ids': [101, 1045, 2293, 4083, 2055, 5278, 3984, 23253, 999, 102],
-#  'attention_mask': [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]}</code></pre>
-
-  <p>Что здесь что:</p>
-  <ul>
-    <li><code>input_ids</code> — номера токенов. <code>101</code> в начале и <code>102</code> в конце — служебные метки «начало» и «конец»;</li>
-    <li><code>attention_mask</code> — подсказка модели, какие токены настоящие (<code>1</code>), а какие добавлены для выравнивания длины (<code>0</code>).</li>
-  </ul>
-  <p>
-    Слова вроде <em>artificial</em> могут разбиться на несколько кусочков —
-    это нормально, модель умеет собирать смысл из частей.
-  </p>
-
-  <!-- ── 5. Прямой проход ──────────────────────────────────────────────── -->
-  <h2 id="forward">5. Шаг 3 — модель думает</h2>
-  <p>
-    Числа попадают в нейросеть. Внутри происходит примерно следующее:
-  </p>
-  <ol>
-    <li><strong>Каждое число превращается в вектор</strong> — длинный набор чисел, который описывает смысл токена.</li>
-    <li><strong>Слои внимания</strong> — модель несколько раз «перечитывает» всё предложение и уточняет смысл каждого слова с учётом соседей. Так она понимает, что <em>not good</em> — это плохо, а не хорошо.</li>
-    <li><strong>Сборка итога</strong> — берётся специальный токен <code>[CLS]</code> в начале, который к концу становится «кратким содержанием» всего предложения.</li>
-    <li><strong>Финальный слой</strong> — превращает это краткое содержание в два числа: насколько текст отрицательный и насколько положительный.</li>
-  </ol>
-
+  <h3>Прямой проход и вероятности</h3>
   <pre><code class="language-python">import torch
 from transformers import AutoModelForSequenceClassification
 
 model = AutoModelForSequenceClassification.from_pretrained(
     "distilbert-base-uncased-finetuned-sst-2-english"
 )
+inputs = tok("I love AI!", return_tensors="pt")
 
-inputs = tok("I love learning about artificial intelligence!",
-             return_tensors="pt")
 with torch.no_grad():
     logits = model(**inputs).logits
 
-print(logits)
-# tensor([[-4.1234,  4.5678]])</code></pre>
+print(logits)                          # tensor([[-4.12, 4.57]])
+print(torch.softmax(logits, dim=-1))   # tensor([[0.0002, 0.9998]])
+print(model.config.id2label)           # {0: 'NEGATIVE', 1: 'POSITIVE'}</code></pre>
+  <p>Логиты — «сырые» оценки. Softmax переводит их в проценты, сумма которых 100%.</p>
 
-  <p>
-    <code>torch.no_grad()</code> говорит: «не учи модель, просто дай ответ».
-    Так быстрее и экономнее по памяти.
-  </p>
-
-  <!-- ── 6. Логиты и softmax ───────────────────────────────────────────── -->
-  <h2 id="logits">6. Шаг 4 — два числа и вероятности</h2>
-  <p>
-    Два числа на выходе (<code>-4.12</code> и <code>4.57</code>) называются
-    <strong>логитами</strong>. Это просто оценки, они могут быть любыми и не
-    складываются в 100%. Чтобы получить вероятности, применяют функцию
-    <strong>softmax</strong> — она переводит любые числа в проценты,
-    сумма которых равна 100%.
-  </p>
-
-  <pre><code class="language-python">probs = torch.softmax(logits, dim=-1)
-print(probs)
-# tensor([[0.0002, 0.9998]])
-
-print(model.config.id2label)
-# {0: 'NEGATIVE', 1: 'POSITIVE'}</code></pre>
-
-  <p>
-    Здесь <code>0.0002</code> — вероятность <code>NEGATIVE</code>,
-    <code>0.9998</code> — вероятность <code>POSITIVE</code>.
-    Модель почти уверена, что фраза положительная.
-  </p>
-
-  <!-- ── 7. Сборка результата ──────────────────────────────────────────── -->
-  <h2 id="result">7. Шаг 5 — готовый ответ</h2>
-  <p>
-    <code>pipeline</code> выбирает класс с большей вероятностью и упаковывает
-    ответ в список словарей — по одному на каждый текст:
-  </p>
-
-  <pre><code class="language-python">[{'label': 'POSITIVE', 'score': 0.9998}]</code></pre>
-
-  <p>
-    Если передать несколько строк, вернётся несколько таких словарей.
-    Именно это вы видите в <code>print(f"Результат: {result}")</code>.
-  </p>
-
-  <!-- ── 8. Где выполняется ────────────────────────────────────────────── -->
-  <h2 id="gpu">8. Где всё считается</h2>
-  <p>
-    По умолчанию <code>pipeline</code> работает на процессоре (CPU).
-    В Colab можно подключить видеокарту (GPU) и явно попросить считать на ней:
-  </p>
-
-  <pre><code class="language-python">pipe = pipeline('sentiment-analysis', device=0)  # 0 — первая GPU</code></pre>
-
-  <p>Проверить, есть ли GPU:</p>
-
-  <pre><code class="language-python">import torch
-print("CUDA доступна:", torch.cuda.is_available())</code></pre>
-
-  <p>
-    Для коротких фраз разница незаметна. Но если нужно обработать тысячи
-    текстов, GPU ускорит работу в разы.
-  </p>
-
-  <!-- ── 9. Полный пример ──────────────────────────────────────────────── -->
-  <h2 id="example">9. Полный пример в Colab</h2>
-
+  <!-- 4 -->
+  <h2 id="example">4. Полный пример</h2>
   <pre><code class="language-python">from transformers import pipeline
 
 pipe = pipeline('sentiment-analysis')
 
-texts = [
+for t in [
     'I love learning about artificial intelligence!',
     'This is terrible, I hate it.',
     'The movie was okay, nothing special.',
-]
-
-for t in texts:
+]:
     r = pipe(t)[0]
     print(f"{r['label']:8s} {r['score']:.4f}  {t}")</code></pre>
-
-  <p>Пример вывода:</p>
 
   <pre><code class="language-plaintext">POSITIVE 0.9998  I love learning about artificial intelligence!
 NEGATIVE 0.9996  This is terrible, I hate it.
 NEGATIVE 0.5123  The movie was okay, nothing special.</code></pre>
+  <p>Третья фраза нейтральная, но класса «нейтрально» нет — модель обязана выбрать плюс или минус.</p>
 
-  <p>
-    На третьем примере видно ограничение: фраза нейтральная, но модель
-    всё равно обязана выбрать «плюс» или «минус» — класса «нейтрально» у неё нет.
-  </p>
+  <!-- 5 -->
+  <h2 id="others">5. Другие пайплайны</h2>
 
-  <!-- ── 10. Ограничения ───────────────────────────────────────────────── -->
-  <h2 id="limits">10. Что модель не умеет</h2>
+  <h3>NER — поиск сущностей</h3>
+  <pre><code class="language-python">ner = pipeline("token-classification", model="dslim/bert-base-NER")
+print(ner("Hugging Face is based in New York City"))
+# [{'word': 'Hugging', 'entity': 'B-ORG', 'score': 0.99}, ...]</code></pre>
+
+  <h3>Fill-mask — предсказание слова</h3>
+  <pre><code class="language-python">unmasker = pipeline("fill-mask", model="bert-base-uncased")
+print(unmasker("Paris is the [MASK] of France"))
+# [{'token_str': 'capital', 'score': 0.72}, {'token_str': 'city', ...}, ...]</code></pre>
+
+  <h3>Zero-shot — классификация без обучения</h3>
+  <pre><code class="language-python">clf = pipeline("zero-shot-classification")
+print(clf("I love learning about AI",
+          candidate_labels=["positive", "negative", "neutral"]))
+# {'labels': ['positive', 'neutral', 'negative'],
+#  'scores': [0.97, 0.02, 0.01]}</code></pre>
+
+  <h3>Text-generation — продолжение текста</h3>
+  <pre><code class="language-python">gen = pipeline("text-generation", model="gpt2")
+print(gen("I can't believe you did such a ", max_new_tokens=30))
+# [{'generated_text': "I can't believe you did such a thing..."}]</code></pre>
+
+  <!-- 6 -->
+  <h2 id="v5">6. Важно про transformers v5</h2>
+  <p>В версии 5.x часть старых пайплайнов удалена:</p>
   <ul>
-    <li><strong>Не понимает русский.</strong> Русский текст превращается в непонятные токены, и результат будет случайным.</li>
-    <li><strong>Нет класса «нейтрально».</strong> Любая фраза получает либо POSITIVE, либо NEGATIVE.</li>
-    <li><strong>Не читает длинные тексты.</strong> Всё, что длиннее ~512 токенов (примерно 300–400 слов), обрезается.</li>
-    <li><strong>Плохо понимает сарказм и сложные конструкции.</strong> «Ну конечно, как же» может быть прочитано как похвала.</li>
-    <li><strong>Не объясняет решение.</strong> Она не скажет, какие именно слова повлияли на ответ.</li>
+    <li><code>question-answering</code> — удалён;</li>
+    <li><code>summarization</code> — удалён;</li>
+    <li><code>translation</code> — удалён.</li>
   </ul>
-
-  <!-- ── 11. FAQ ───────────────────────────────────────────────────────── -->
-  <h2 id="faq">11. Частые вопросы</h2>
-
-  <h3>Почему <code>transformers_js_py</code> не работает в Colab?</h3>
   <p>
-    Этот пакет рассчитан на особую среду Pyodide (Python внутри браузера).
-    Ему нужны модули <code>js</code> и <code>pyodide.ffi</code>, которых в обычном
-    Colab нет. Поэтому в Colab используют обычный пакет <code>transformers</code>.
+    Если у вас v4.x — они ещё работают. В v5 для суммаризации используйте
+    <code>text-generation</code> с instruct-моделью и промптом «Summarize this text: ...»,
+    а для QA — <code>AutoModelForQuestionAnswering</code> напрямую.
   </p>
-
-  <h3>Почему первый запуск долгий?</h3>
-  <p>
-    Скачивается ~250 МБ весов модели. После первого раза файлы лежат в кэше,
-    и запуск занимает секунды.
-  </p>
-
-  <h3>Как увидеть вероятности обоих классов?</h3>
-  <p>
-    Добавьте параметр <code>top_k=None</code>:
-  </p>
-
-  <pre><code class="language-python">pipe('I love it!', top_k=None)
-# [{'label': 'POSITIVE', 'score': 0.9998},
-#  {'label': 'NEGATIVE', 'score': 0.0002}]</code></pre>
-
-  <h3>Можно ли использовать русскую модель?</h3>
-  <p>
-    Да. Например, <code>seara/rubert-tiny2-russian-sentiment</code>:
-  </p>
-
-  <pre><code class="language-python">pipe = pipeline('sentiment-analysis',
-                model='seara/rubert-tiny2-russian-sentiment')</code></pre>
 
 </div>
 
-<!-- ── JS (в самом конце body для скорости) ───────────────────────────── -->
-
-<!-- Bootstrap JS -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-
-<!-- Ядро Highlight.js -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/highlight.min.js"></script>
-
-<!-- Языковые пакеты -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/languages/python.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/languages/bash.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/languages/json.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.12.0/languages/plaintext.min.js"></script>
-
-<!-- Запуск подсветки -->
 <script>hljs.highlightAll();</script>
-
 </body>
 </html>
